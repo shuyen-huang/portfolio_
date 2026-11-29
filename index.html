@@ -55,7 +55,8 @@
       left: 70.5%;
       top: 50%;
       transform: translate(-50%, -50%);
-      perspective: 1800px;
+      perspective: 1100px;
+      transform-style: preserve-3d;
       z-index: 10;
       transition: opacity 0.3s ease;
     }
@@ -75,7 +76,7 @@
     }
 
     .mini-flyer:hover {
-      transform: translate(-50%, -50%) scale(1.26) rotateY(0deg) rotate(0deg) !important;
+      transform: translate(-50%, -50%) translateZ(60px) scale(1.26) rotateY(0deg) rotate(0deg) !important;
       z-index: 99 !important;
       filter: brightness(1.04) !important;
     }
@@ -217,6 +218,7 @@
       height: 44px;
       z-index: 80;
       pointer-events: none;
+      transform: translateZ(40px);
       transition:
         left 0.65s cubic-bezier(0.22, 1, 0.36, 1),
         top 0.65s cubic-bezier(0.22, 1, 0.36, 1),
@@ -476,20 +478,21 @@
       }
     ];
 
+    // 往電線桿兩側進一步分散，並搭配自然的張貼傾角
     const POLE_LAYOUT = [
-      { x:  -8, y:  8.5, rot: -2, doubleTape: true  },
-      { x:  16, y: 15.5, rot:  3, doubleTape: false },
-      { x: -17, y: 22.5, rot: -3, doubleTape: false },
-      { x:  15, y: 29.5, rot:  4, doubleTape: false },
-      { x:  -4, y: 36.5, rot: -2, doubleTape: false },
-      { x:  17, y: 43.5, rot:  3, doubleTape: false },
-      { x: -18, y: 48.5, rot: -3, doubleTape: true  },
-      { x:  14, y: 57.5, rot:  2, doubleTape: false },
-      { x: -16, y: 64.5, rot: -4, doubleTape: false },
-      { x:   3, y: 71.5, rot:  3, doubleTape: false },
-      { x: -17, y: 78.5, rot: -2, doubleTape: false },
-      { x:  16, y: 85.5, rot:  4, doubleTape: true  },
-      { x:  -9, y: 92.5, rot: -3, doubleTape: true  }
+      { x: -12, y:  8.5, rot: -2.5, doubleTape: true  },
+      { x:  25, y: 15.5, rot:  3.5, doubleTape: false },
+      { x: -27, y: 22.5, rot: -3.5, doubleTape: false },
+      { x:  23, y: 29.5, rot:  4.0, doubleTape: false },
+      { x:  -6, y: 36.5, rot: -2.0, doubleTape: false },
+      { x:  27, y: 43.5, rot:  3.0, doubleTape: false },
+      { x: -28, y: 49.0, rot: -3.5, doubleTape: true  },
+      { x:  22, y: 57.5, rot:  2.5, doubleTape: false },
+      { x: -25, y: 64.5, rot: -4.0, doubleTape: false },
+      { x:   6, y: 71.5, rot:  2.5, doubleTape: false },
+      { x: -27, y: 78.5, rot: -2.5, doubleTape: false },
+      { x:  25, y: 85.5, rot:  4.0, doubleTape: true  },
+      { x: -14, y: 92.5, rot: -3.0, doubleTape: true  }
     ];
 
     const TAPE_COLORS = [
@@ -524,7 +527,7 @@
       poleFlyersZone.style.width = `${zoneWidth.toFixed(1)}px`;
       poleFlyersZone.style.height = `${(vh * 0.96).toFixed(1)}px`;
 
-      return { flyerWidth, flyerHeight };
+      return { zoneWidth, flyerWidth, flyerHeight };
     }
 
     function getNextUnreadIndex() {
@@ -565,7 +568,7 @@
     }
 
     function renderAllPoleFlyers() {
-      const { flyerWidth, flyerHeight } = syncPoleMetrics();
+      const { zoneWidth, flyerWidth, flyerHeight } = syncPoleMetrics();
 
       const flyersOnly = poleFlyersZone.querySelectorAll(".mini-flyer");
       flyersOnly.forEach(el => el.remove());
@@ -585,13 +588,22 @@
         if (isNext) flyer.classList.add("is-next");
 
         const leftPercent = 50 + pos.x;
-        const curveRotateY = pos.x * 0.9;
-        const sideBrightness = 0.97 - pos.x * 0.0045;
+
+        // 依圓柱幾何計算側轉角度與向後收合的景深位移
+        const normX = Math.max(-0.92, Math.min(0.92, pos.x / 36));
+        const angleRad = Math.asin(normX);
+        const curveRotateY = (angleRad * (180 / Math.PI)) * 0.75;
+        const curveZ = (Math.cos(angleRad) - 1) * (zoneWidth * 0.38);
+
+        // 配合背景街景（左亮右暗）調整兩側亮度
+        const sideBrightness = pos.x > 0
+          ? 0.97 - pos.x * 0.006
+          : 0.97 + pos.x * 0.002;
 
         flyer.style.left = `${leftPercent}%`;
         flyer.style.top = `${pos.y}%`;
         flyer.style.zIndex = index === 0 ? 60 : (isNext ? 50 : 30 - index);
-        flyer.style.transform = `translate(-50%, -50%) rotateY(${curveRotateY}deg) rotate(${pos.rot}deg)`;
+        flyer.style.transform = `translate(-50%, -50%) translateZ(${curveZ.toFixed(1)}px) rotateY(${curveRotateY.toFixed(1)}deg) rotate(${pos.rot}deg)`;
         flyer.style.filter = `brightness(${sideBrightness.toFixed(2)})`;
 
         const tapeColor = TAPE_COLORS[index % TAPE_COLORS.length];
@@ -626,14 +638,15 @@
         img.alt = "";
         inner.appendChild(img);
 
+        // 依傳單在電線桿左／中／右側套用對應的圓柱曲面光影
         const shade = document.createElement("div");
         shade.className = "cylinder-shade";
-        if (pos.x < -8) {
-          shade.style.background = "linear-gradient(90deg, rgba(255,255,255,0.16) 0%, rgba(255,255,255,0.04) 60%, rgba(0,0,0,0.07) 100%)";
-        } else if (pos.x > 8) {
-          shade.style.background = "linear-gradient(90deg, rgba(255,255,255,0.03) 0%, rgba(0,0,0,0.1) 48%, rgba(0,0,0,0.32) 100%)";
+        if (pos.x < -15) {
+          shade.style.background = "linear-gradient(90deg, rgba(0,0,0,0.28) 0%, rgba(255,255,255,0.14) 38%, rgba(255,255,255,0.03) 75%, rgba(0,0,0,0.08) 100%)";
+        } else if (pos.x > 15) {
+          shade.style.background = "linear-gradient(90deg, rgba(255,255,255,0.02) 0%, rgba(0,0,0,0.14) 38%, rgba(0,0,0,0.44) 100%)";
         } else {
-          shade.style.background = "linear-gradient(90deg, rgba(255,255,255,0.12) 0%, rgba(255,255,255,0.02) 45%, rgba(0,0,0,0.16) 100%)";
+          shade.style.background = "linear-gradient(90deg, rgba(255,255,255,0.14) 0%, rgba(255,255,255,0.03) 45%, rgba(0,0,0,0.18) 100%)";
         }
         inner.appendChild(shade);
 
